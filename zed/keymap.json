@@ -95,5 +95,24 @@
         "bindings": {
             "j k": "vim::NormalBefore"
         }
+    },
+
+    // 8. LINUX: Ctrl+J toggles the terminal (Cmd+J on macOS). Overrides the pane-down
+    // binding above; Ctrl+K still moves up. Must stay last so it wins.
+    {
+        "context": "Editor && os == linux",
+        "bindings": { "ctrl-j": "terminal_panel::Toggle" }
+    },
+    {
+        "context": "ProjectPanel && not_editing && os == linux",
+        "bindings": { "ctrl-j": "terminal_panel::Toggle" }
+    },
+    {
+        "context": "Terminal && os == linux",
+        "bindings": { "ctrl-j": "terminal_panel::Toggle" }
+    },
+    {
+        "context": "Workspace && os == linux",
+        "bindings": { "ctrl-j": "terminal_panel::Toggle" }
     }
 ]

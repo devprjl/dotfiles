@@ -1,6 +1,6 @@
 # dotfiles
 
-My configs. On macOS the live files are symlinks into this repo, so editing a config
+My configs. The live files are symlinks into this repo, so editing a config
 edits the repo: commit and push to save it.
 
 ## Setup (macOS)
@@ -23,10 +23,42 @@ The shell also needs [Oh My Zsh](https://ohmyz.sh) with the `zsh-autosuggestions
 
 Refresh the package list with `brew bundle dump --tap --formula --cask --file=Brewfile --force`.
 
+## Setup (Linux, Fedora with Hyprland)
+
+Needs zsh, neovim, kitty, zed, eza, bat, fzf, fd, ripgrep, zoxide, mise, lazygit, git-delta
+and the Iosevka Nerd Font Mono. Run from the repo folder, moving existing files out of the way first.
+
+```sh
+git clone --depth 1 https://github.com/ohmyzsh/ohmyzsh.git ~/.oh-my-zsh
+for p in zsh-autosuggestions zsh-syntax-highlighting; do
+  git clone --depth 1 https://github.com/zsh-users/$p ~/.oh-my-zsh/custom/plugins/$p
+done
+mkdir -p ~/.config/zed/themes
+ln -s "$PWD/.zshrc" ~/
+ln -s "$PWD/cmds" ~/.cmds
+ln -s "$PWD"/{nvim,kitty} ~/.config/
+ln -s "$PWD"/zed/{settings.json,keymap.json} ~/.config/zed/
+ln -s "$PWD"/zed/themes/graphite-dark.json ~/.config/zed/themes/
+```
+
+Desktop configs, linked the same way:
+
+```sh
+mkdir -p ~/.config/dms ~/.config/systemd/user
+ln -s "$PWD"/linux/{hypr,fuzzel,swappy,btop,bat,mise} ~/.config/
+ln -s "$PWD"/linux/dms/* ~/.config/dms/
+ln -s "$PWD"/linux/systemd/user/ollama.service ~/.config/systemd/user/
+```
+
+DMS edits its own settings, so its changes show up in `git status`. Skip `.zprofile`, it is
+only for Homebrew on macOS.
+
 ## Contents
 
 - Linked: zsh, git, nvim, zed, rex, mise, nope, tinycast, `cmds` (personal scripts)
-- Not linked, kept from my Linux setup: `hypr`, `alacritty`, `.tmux.conf`, `vscode`
+- Linked on Linux: zsh, nvim, zed, kitty, `cmds`, and everything in `linux/`
+- `linux/`: current Fedora desktop (hypr, dms, fuzzel, swappy, btop, bat, mise, ollama service)
+- Not linked, kept from my older Omarchy setup: `hypr`, `alacritty`, `.tmux.conf`, `vscode`
 - Window manager: [omniwm-config](https://github.com/devprjl/omniwm-config), a separate repo
 
 This repo is public: keep secrets and work configs out of it.

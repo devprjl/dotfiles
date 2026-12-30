@@ -3,3 +3,7 @@ settings_backup.json
 .DS_Store
 *.bak
 cmds/mac/.macfresh.*
+__pycache__/
+# kitty saves a file per named session; only the startup one is shared
+kitty/sessions/*
+!kitty/sessions/main.kitty-session

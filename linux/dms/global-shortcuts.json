@@ -1,0 +1,29 @@
+{
+  "apps": [
+    {
+      "id": "com.discordapp.Discord",
+      "shortcuts": [
+        {
+          "id": "discord-toggle-deafen",
+          "description": "Toggle Deafen",
+          "triggers": [
+            "F7"
+          ],
+          "preferred": [
+            "F7"
+          ]
+        },
+        {
+          "id": "discord-toggle-mute",
+          "description": "Toggle Mute",
+          "triggers": [
+            "F6"
+          ],
+          "preferred": [
+            "F6"
+          ]
+        }
+      ]
+    }
+  ]
+}
