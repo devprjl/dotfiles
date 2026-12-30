@@ -1,2 +1,5 @@
 keymap_backup.json
 settings_backup.json
+.DS_Store
+*.bak
+cmds/mac/.macfresh.*

@@ -1,0 +1,3 @@
+#!/bin/zsh
+# brewup: update Homebrew, upgrade everything, clean up
+brew update && brew upgrade && brew cleanup

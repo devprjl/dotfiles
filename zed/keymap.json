@@ -17,12 +17,10 @@
     {
         "context": "Editor && vim_mode == normal",
         "bindings": {
-            "ctrl-b": "workspace::ToggleLeftDock",
+            "cmd-b": "workspace::ToggleLeftDock",
             "space e": "workspace::ToggleLeftDock",
             "shift-h": "pane::ActivatePreviousItem",
-            "shift-l": "pane::ActivateNextItem",
-            "shift-|": "pane::SplitRight",
-            "shift--": "pane::SplitDown"
+            "shift-l": "pane::ActivateNextItem"
         }
     },
 
@@ -33,16 +31,14 @@
         }
     },
 
-    // 3. EDITOR PANE NAVIGATION (all vim modes)
-    //    ctrl-hjkl moves between splits only, never opens panels
+    // 3. EDITOR PANE NAVIGATION (Ctrl + hjkl, same as Neovim)
     {
-        "context": "Editor",
+        "context": "Editor && vim_mode != insert",
         "bindings": {
             "ctrl-h": "workspace::ActivatePaneLeft",
             "ctrl-l": "workspace::ActivatePaneRight",
             "ctrl-j": "workspace::ActivatePaneDown",
-            "ctrl-k": "workspace::ActivatePaneUp",
-            "ctrl-/": "terminal_panel::ToggleFocus"
+            "ctrl-k": "workspace::ActivatePaneUp"
         }
     },
 
@@ -50,16 +46,18 @@
     {
         "context": "ProjectPanel && not_editing",
         "bindings": {
-            "ctrl-b": "workspace::ToggleLeftDock",
+            "cmd-b": "workspace::ToggleLeftDock",
             "space e": "workspace::ToggleLeftDock",
-            "ctrl-l": "editor::ToggleFocus",
+            "ctrl-l": "workspace::ActivatePaneRight",
+            "ctrl-j": "workspace::ActivatePaneDown",
+            "ctrl-k": "workspace::ActivatePaneUp",
             "a": "project_panel::NewFile",
             "r": "project_panel::Rename",
             "d": ["project_panel::Trash", { "skip_prompt": false }]
         }
     },
 
-    // 5. TERMINAL — PANE NAVIGATION + SPLITS
+    // 5. TERMINAL — PANE NAVIGATION + PANELS
     {
         "context": "Terminal",
         "bindings": {
@@ -67,23 +65,27 @@
             "ctrl-l": "workspace::ActivatePaneRight",
             "ctrl-j": "workspace::ActivatePaneDown",
             "ctrl-k": "workspace::ActivatePaneUp",
-            "ctrl-b": "workspace::ToggleLeftDock",
-            "ctrl-/": "workspace::ToggleBottomDock",
-            "ctrl-f": "workspace::ToggleZoom",
-            "ctrl-enter": "workspace::NewTerminal",
-            "alt-\\": "pane::SplitRight",
-            "alt-l": "pane::SplitRight",
-            "alt--": "pane::SplitDown",
-            "alt-j": "pane::SplitDown"
+            "cmd-b": "workspace::ToggleLeftDock",
+            "alt-/": "workspace::ToggleBottomDock",
+            "alt-f": "workspace::ToggleZoom",
+            "cmd-enter": "workspace::NewTerminal",
+            "shift-enter": [
+              "terminal::SendText",
+              "\u001b\r"
+            ]
         }
     },
 
-    // 6. GLOBAL FALLBACKS
+    // 6. GLOBAL WORKSPACE (Global Splits & Fallbacks)
+    // alt-\ / alt-- are the only split keys: they split the editor pane, or the
+    // terminal when it is focused. Option+\ and Option+- are free in OmniWM.
     {
         "context": "Workspace",
         "bindings": {
-            "ctrl-/": "terminal_panel::ToggleFocus",
-            "ctrl-b": "workspace::ToggleLeftDock"
+            "alt-/": "terminal_panel::ToggleFocus",
+            "cmd-b": "workspace::ToggleLeftDock",
+            "alt-\\": "pane::SplitRight",
+            "alt--": "pane::SplitDown"
         }
     },
 

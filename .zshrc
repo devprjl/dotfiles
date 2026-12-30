@@ -1,58 +1,133 @@
-# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
-# Initialization code that may require console input (password prompts, [y/n]
-# confirmations, etc.) must go above this block; everything else may go below.
-if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
-  # Changed from 'quiet' to 'verbose' to allow P10k to detect and fix issues
-  typeset -g POWERLEVEL9K_INSTANT_PROMPT=verbose
-  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
-fi
+# If you come from bash you might have to change your $PATH.
+# export PATH=$HOME/bin:$HOME/.local/bin:/usr/local/bin:$PATH
 
 # Path to your Oh My Zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
 
-# Set name of the theme to load
-ZSH_THEME="powerlevel10k/powerlevel10k"
+# Set name of the theme to load --- if set to "random", it will
+# load a random theme each time Oh My Zsh is loaded, in which case,
+# to know which specific one was loaded, run: echo $RANDOM_THEME
 
-# Plugins
-plugins=(git zsh-autosuggestions zsh-syntax-highlighting)
+# See https://github.com/ohmyzsh/ohmyzsh/wiki/Themes
+# DEFAULT
+# ZSH_THEME="robbyrussell"
+
+# Colorful themes
+# ZSH_THEME="af-magic" #like
+
+# Git and developer-focused
+# ZSH_THEME="gallifrey" #minimal
+ZSH_THEME="mh" #tsoding
+
+# Minimal and clean
+# ZSH_THEME="kphoen" #usable
+
+# Set list of themes to pick from when loading at random
+# Setting this variable when ZSH_THEME=random will cause zsh to load
+# a theme from this variable instead of looking in $ZSH/themes/
+# If set to an empty array, this variable will have no effect.
+# ZSH_THEME_RANDOM_CANDIDATES=( "robbyrussell" "agnoster" )
+
+# Uncomment the following line to use case-sensitive completion.
+# CASE_SENSITIVE="true"
+
+# Uncomment the following line to use hyphen-insensitive completion.
+# Case-sensitive completion must be off. _ and - will be interchangeable.
+# HYPHEN_INSENSITIVE="true"
+
+# Uncomment one of the following lines to change the auto-update behavior
+# zstyle ':omz:update' mode disabled  # disable automatic updates
+# zstyle ':omz:update' mode auto      # update automatically without asking
+# zstyle ':omz:update' mode reminder  # just remind me to update when it's time
+
+# Uncomment the following line to change the frequency the auto-updater is run (in days).
+# zstyle ':omz:update' frequency 13
+
+# Uncomment the following line to set how old an update must be before it's applied, manually or via the auto-updater (in days).
+# zstyle ':omz:update' cooldown 10
+
+# Uncomment the following line if pasting URLs and other text is messed up.
+# DISABLE_MAGIC_FUNCTIONS="true"
+
+# Uncomment the following line to disable colors in ls.
+# DISABLE_LS_COLORS="true"
+
+# Uncomment the following line to disable auto-setting terminal title.
+# DISABLE_AUTO_TITLE="true"
+
+# Uncomment the following line to enable command auto-correction.
+# ENABLE_CORRECTION="true"
+
+# Uncomment the following line to display red dots whilst waiting for completion.
+# You can also set it to another string to have that shown instead of the default red dots.
+# e.g. COMPLETION_WAITING_DOTS="%F{yellow}waiting...%f"
+# Caution: this setting can cause issues with multiline prompts in zsh < 5.7.1 (see #5765)
+# COMPLETION_WAITING_DOTS="true"
+
+# Uncomment the following line if you want to disable marking untracked files
+# under VCS as dirty. This makes repository status check for large repositories
+# much, much faster.
+# DISABLE_UNTRACKED_FILES_DIRTY="true"
+
+# Uncomment the following line if you want to change the command execution time
+# stamp shown in the history command output.
+# You can set one of the optional three formats:
+# "mm/dd/yyyy"|"dd.mm.yyyy"|"yyyy-mm-dd"
+# or set a custom format using the strftime function format specifications,
+# see 'man strftime' for details.
+# HIST_STAMPS="mm/dd/yyyy"
+
+# Would you like to use another custom folder than $ZSH/custom?
+# ZSH_CUSTOM=/path/to/new-custom-folder
+
+# Which plugins would you like to load?
+# Standard plugins can be found in $ZSH/plugins/
+# Custom plugins may be added to $ZSH_CUSTOM/plugins/
+# Example format: plugins=(rails git textmate ruby lighthouse)
+# Add wisely, as too many plugins slow down shell startup.
+plugins=(
+  git
+  zsh-autosuggestions
+  zsh-syntax-highlighting
+)
 
 source $ZSH/oh-my-zsh.sh
 
-# --- User configuration ---
+# User configuration
 
-# To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
-[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+# export MANPATH="/usr/local/man:$MANPATH"
 
-# --- Initializations below this line are now silenced to stop prompt jumping ---
+# You may need to manually set your language environment
+# export LANG=en_US.UTF-8
 
-# Load NVM (Silenced)
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" > /dev/null
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion" > /dev/null
+# Preferred editor
+export EDITOR="zed --wait"
+export VISUAL="$EDITOR"
 
-# Load Cargo (Silenced)
-[ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env" > /dev/null
+# Compilation flags
+# export ARCHFLAGS="-arch $(uname -m)"
 
-# Aliases and Environment Variables
-alias lg=lazygit
+# Set personal aliases, overriding those provided by Oh My Zsh libs,
+# plugins, and themes. Aliases can be placed here, though Oh My Zsh
+# users are encouraged to define aliases within a top-level file in
+# the $ZSH_CUSTOM folder, with .zsh extension. Examples:
+# - $ZSH_CUSTOM/aliases.zsh
+# - $ZSH_CUSTOM/macos.zsh
+# For a full list of active aliases, run `alias`.
+#
+# Aliases
+alias ls="eza -l"
+alias cat="bat"
+alias lg="lazygit"
+alias ld="lazydocker"
+
+eval "$(mise activate zsh)"
+
 export PATH="$HOME/.local/bin:$PATH"
 
-TIME_STAMP() {
-  date +%Y-%m-%d_%H-%M-%S
-}
+# Personal commands (dclean, dcleanall, brewup, macfresh, ...) live as standalone
+# scripts in ~/.cmds/<category>/. Every category folder is added to PATH automatically.
+path=($HOME/.cmds/*(N/) $path)
 
-tmx() {
-    local session_name="${1:-main}"
+eval "$(zoxide init zsh)"
 
-    # If the 'work' session already exists, just attach to it cleanly.
-    if command tmux has-session -t "$session_name" 2>/dev/null; then
-        command tmux attach-session -t "$session_name"
-    else
-        # If it doesn't exist, spin it up with your exact 4-window layout natively
-        command tmux new-session -s "$session_name" -n nv \; \
-            new-window -n term \; \
-            new-window -n zsh \; \
-            new-window -n zsh \; \
-            select-window -t 1
-    fi
-}

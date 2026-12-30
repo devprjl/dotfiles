@@ -1,0 +1,161 @@
+# Nope configuration. Saved changes apply from the next lock.
+# Anything you delete here falls back to its default.
+
+[lock]
+# Modifiers: ctrl, alt, shift, cmd. Leave empty ("") to turn the hotkey off.
+hotkey = "ctrl+alt+cmd+l"
+# Switch to the real macOS lock screen after this many minutes. 0 = never.
+# Your programs keep running, but the screen is no longer visible.
+mac_lock_after_minutes = 0
+# If Nope crashes, is killed or can't block input any more:
+#   "lock_mac" = show the real macOS lock screen (safest)
+#   "unlock"   = give the Mac back, unlocked
+on_failure = "lock_mac"
+
+[unlock]
+# At least one of these must stay on.
+touch_id = true
+password = true
+# Forget a half-typed password after this many seconds.
+idle_clear_seconds = 10
+# After this many wrong passwords, ignore passwords for backoff_seconds.
+# Each further round of wrong passwords doubles the pause, up to 5 minutes. Touch ID keeps working.
+max_attempts = 5
+backoff_seconds = 30
+
+[awake]
+# Keeps the Mac awake while locked.
+#   "builtin"    = ask macOS directly (lightest)
+#   "caffeinate" = run Apple's caffeinate tool
+#   "off"        = do nothing
+method = "builtin"
+# true = the screen stays on too. false = only the system stays awake.
+display = true
+
+[menu_bar]
+# The icon in the macOS menu bar.
+icon = true
+
+[eyes]
+# The eyes below the notch. They are the whole interface.
+show = true
+blink = true
+# Shift the eyes slightly for each typed key, so you know typing registers.
+typing_cue = true
+# Watch the pointer when someone moves it.
+follow_cursor = true
+# Look shocked when someone types.
+typing_shock = true
+
+[animation]
+enabled = true
+# 2.0 = twice as fast, 0.5 = half speed.
+speed = 1.0
+
+[card]
+# The message card in the middle of the screen.
+#   "smart"  = for the first few attempts, then only the notch, so it doesn't cover your work
+#   "always" = for every attempt
+#   "off"    = never
+show = "smart"
+# "smart" stops after this many attempts, until things have been quiet for reset_seconds.
+attempts = 5
+hold_seconds = 2.4
+# Your own message, such as "Back at 3. Please don't touch." Shown as the big line on every card.
+custom = ""
+
+[titles]
+# The big line on the card, by what someone tried. A custom message replaces it.
+typing = "The keyboard is off."
+pointer = "The trackpad is off."
+click = "Clicks are off."
+scroll = "Scrolling is off."
+device = "That won't work here."
+power = "It's already locked."
+
+[messages]
+# One small line under the eyes whenever the card isn't showing. false = only the eyes react.
+show = true
+hold_seconds = 2.2
+# Input separated by less than this counts as one attempt.
+burst_gap_seconds = 0.7
+# A line stays at least this long before another replaces it.
+min_line_seconds = 2.5
+# This much quiet time starts over from the first attempt.
+reset_seconds = 120
+
+locked = "Staying put."
+unlocked = "All yours."
+
+# When a finger or password doesn't match. The last line repeats.
+rejected = [
+    "Not you.",
+    "Still not you.",
+    "Stop that.",
+]
+
+# One of these is picked at random, by what someone tried.
+typing = [
+    "Noted. Ignored.",
+    "Great draft. Discarded.",
+    "Strong words. No audience.",
+    "Same key, same result.",
+    "The keyboard is just furniture now.",
+    "Nobody asked.",
+    "This is going in no one's memoir.",
+]
+pointer = [
+    "Going nowhere.",
+    "I see you.",
+    "Scenic route.",
+    "The screen is for looking.",
+    "Nice circles.",
+    "You're basically dusting.",
+]
+click = [
+    "Clicked. Ignored.",
+    "That one was decorative.",
+    "Bold. Ineffective, but bold.",
+    "Were you expecting confetti?",
+    "Also no.",
+]
+scroll = [
+    "That's all there is.",
+    "Nothing below. Nothing above, either.",
+    "Wrong feed.",
+    "Thumb workout complete.",
+]
+# Shown when something is plugged in.
+device = [
+    "A gift. You shouldn't have.",
+    "Now two things don't work.",
+    "We didn't order this.",
+]
+# The lock shortcut or the power key.
+power = [
+    "Nice try.",
+    "Ambitious.",
+    "Not your call.",
+    "We're busy.",
+]
+
+[appearance]
+window = "system"
+theme = "system"
+
+[companion]
+background = "clear"
+summarize = "always"
+hold_seconds = 6
+macos_banners = false
+muted_apps = []
+
+[voice]
+call_me = "Sir"
+enabled = true
+
+[listen]
+enabled = false
+
+[clipboard]
+passwords = "keep"

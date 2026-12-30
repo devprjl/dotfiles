@@ -9,112 +9,130 @@
 //
 //  FOR ZOOM LEVEL GO TO THE LOWEST AND THEN ZOOM IN 6 TIMES EXACTLY USING (CTRL + '+')
 {
-    "diff_view_style": "unified",
-    "ui_font_family": ".ZedSans",
-    "show_edit_predictions": false,
-    "edit_predictions": {
-        "provider": "none"
-    },
-    "agent": {
-        "default_profile": "write",
-        "dock": "right",
-        "default_model": {
-            "effort": "LOW",
-            "provider": "zed.dev",
-            "model": "gemini-3-flash",
-            "enable_thinking": true
+  "icon_theme": "Material Icon Theme",
+  "ui_font_family": ".SystemUIFont",
+  "buffer_font_family": "SF Mono",
+  "lsp": {
+    "vtsls": {
+      "settings": {
+        "typescript": {
+          "updateImportsOnFileMove": {
+            "enabled": "always",
+          },
         },
-        "favorite_models": [],
-        "model_parameters": []
+        "javascript": {
+          "updateImportsOnFileMove": {
+            "enabled": "always",
+          },
+        },
+      },
+      "enable_lsp_tasks": true,
     },
-    "cli_default_open_behavior": "existing_window",
-    "base_keymap": "VSCode",
-    "disable_ai": false,
-    "zoomed_padding": true,
-    "active_pane_modifiers": {
-        "border_size": 1,
-        "inactive_opacity": 0.75
+    // Discord Rich Presence (discord-presence extension).
+    // Shows the language (icon by file type) and the workspace folder name, never the
+    // file name. Works in every folder. Idle for 5 minutes clears the status.
+    "discord_presence": {
+      "initialization_options": {
+        "details": "Editing a {language:u} file",
+        "state": "In {workspace}",
+        "large_image": "{base_icons_url}/{language:lo}.png",
+        "large_text": "{language:u}",
+        "small_image": "{base_icons_url}/zed.png",
+        "small_text": "Zed",
+        "git_integration": false,
+        "idle": {
+          "timeout": 300,
+          "action": "clear_activity",
+        },
+      },
     },
-    "window_decorations": "client",
-    "use_system_window_tabs": false,
-    "tabs": {
-        "file_icons": true,
-        "git_status": true
+  },
+  "agent": {
+    "dock": "right",
+    "threads_sidebar": {
+      "position": "right",
     },
-    "title_bar": {
-        "show_menus": false,
-        "show_user_picture": false,
-        "show_branch_status_icon": false
+    "favorite_models": [],
+    "model_parameters": [],
+  },
+  "format_on_save": "on",
+  "theme": {
+    "mode": "system",
+    "light": "One Light",
+    "dark": "Bearded Theme OLED (Experimental)",
+  },
+  "colorize_brackets": true,
+  "diff_view_style": "split",
+  "show_edit_predictions": false,
+  "edit_predictions": {
+    "provider": "none",
+  },
+  "cli_default_open_behavior": "existing_window",
+  "base_keymap": "VSCode",
+  "disable_ai": false,
+  "zoomed_padding": true,
+  "active_pane_modifiers": {
+    "border_size": 1,
+    "inactive_opacity": 0.75,
+  },
+  "window_decorations": "client",
+  "use_system_window_tabs": false,
+  "tabs": {
+    "file_icons": true,
+    "git_status": true,
+  },
+  "title_bar": {
+    "show_menus": false,
+    "show_user_picture": false,
+    "show_branch_status_icon": false,
+  },
+  "status_bar": {
+    "show_active_file": true,
+  },
+  "project_panel": {
+    "folder_indicator": "icon",
+    "sort_order": "default",
+    "sort_mode": "directories_first",
+    "hide_root": false,
+    "git_status_indicator": false,
+    "indent_size": 16.0,
+    "git_status": true,
+    "file_icons": true,
+    "entry_spacing": "standard",
+    "default_width": 300.0,
+    "dock": "left",
+  },
+  "terminal": {
+    "font_family": "SF Mono",
+    "font_weight": 400.0,
+    "font_size": 12.0,
+    "line_height": { "custom": 1.5 },
+  },
+  "autosave": {
+    "after_delay": {
+      "milliseconds": 1000,
     },
-    "status_bar": {
-        "show_active_file": true
-    },
-    "project_panel": {
-        "sort_order": "default",
-        "sort_mode": "directories_first",
-        "hide_root": false,
-        "git_status_indicator": false,
-        "indent_size": 25.0,
-        "git_status": true,
-        "folder_icons": true,
-        "file_icons": true,
-        "entry_spacing": "standard",
-        "default_width": 300.0,
-        "dock": "left"
-    },
-    "terminal": {
-        "font_family": "FiraCode Nerd Font",
-        "font_size": 13.0
-    },
-    "autosave": {
-        "after_delay": {
-            "milliseconds": 1000
-        }
-    },
-    "text_rendering_mode": "platform_default",
-    "ui_font_weight": 100.0,
-    "buffer_line_height": "standard",
-    "buffer_font_weight": 100.0,
-    "buffer_font_family": "FiraCode Nerd Font",
-    "wsl_connections": [
-        {
-            "distro_name": "Ubuntu-26.04",
-            "user": null,
-            "projects": [
-                {
-                    "paths": ["/home/sauravp/yipl/npbmis"]
-                },
-                {
-                    "paths": ["/home/sauravp/yipl/pbmis-lumbini"]
-                }
-            ]
-        }
-    ],
-    "session": {
-        "trust_all_worktrees": true
-    },
-    "vim_mode": true,
-    "icon_theme": {
-        "mode": "dark",
-        "light": "Material Icon Theme",
-        "dark": "Catppuccin Latte"
-    },
-    "buffer_font_size": 13.0,
-    "ui_font_size": 15.0,
-    "agent_ui_font_size": 13,
-    "theme": {
-        "mode": "dark",
-        "light": "One Light",
-        "dark": "Catppuccin Mocha"
-    },
-    "auto_install_extensions": {
-        "dockerfile": true,
-        "toml": true,
-        "html": true,
-        "sql": true,
-        "prisma": true
-    },
-    "relative_line_numbers": "enabled",
-    "scroll_beyond_last_line": "one_page",
-    "vertical_scroll_margin": 8
+  },
+  "text_rendering_mode": "platform_default",
+  "ui_font_weight": 400.0,
+  "buffer_line_height": { "custom": 1.5 },
+  "buffer_font_weight": 400.0,
+  "session": {
+    "trust_all_worktrees": true,
+  },
+  "vim_mode": true,
+  "buffer_font_size": 12.0,
+  "ui_font_size": 14.0,
+  "agent_ui_font_size": 12.0,
+  "auto_install_extensions": {
+    "dockerfile": true,
+    "toml": true,
+    "html": true,
+    "sql": true,
+    "prisma": true,
+    "discord-presence": true,
+  },
+  "relative_line_numbers": "enabled",
+  "scroll_beyond_last_line": "one_page",
+  "vertical_scroll_margin": 8,
 }

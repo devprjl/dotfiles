@@ -1,28 +1,38 @@
--- ============================================================================
--- NEOVIM CONFIGURATION ENTRY POINT
--- Architecture: core/ for base settings, plugins/ for plugin configs
--- ============================================================================
-
--- Leader must be set before any <leader> mappings
+vim.g.base46_cache = vim.fn.stdpath "data" .. "/base46/"
 vim.g.mapleader = " "
-vim.g.maplocalleader = " "
 
--- Core
-require("core.options")
+-- bootstrap lazy and all plugins
+local lazypath = vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
 
--- Plugins: declaration + setup
-require("plugins.bootstrap")
-require("plugins.treesitter")
-require("plugins.ui")
-require("plugins.completion")
-require("plugins.lsp")
-require("plugins.diagnostics")
-require("plugins.conform")
-require("plugins.git")
-require("plugins.qol")
+if not vim.uv.fs_stat(lazypath) then
+  local repo = "https://github.com/folke/lazy.nvim.git"
+  vim.fn.system { "git", "clone", "--filter=blob:none", repo, "--branch=stable", lazypath }
+end
 
--- Core (after plugins, so statusline/autocmds can reference plugin state)
-require("core.theme")
-require("core.statusline")
-require("core.autocmds")
-require("core.keymaps")
+vim.opt.rtp:prepend(lazypath)
+
+local lazy_config = require "configs.lazy"
+
+-- load plugins
+require("lazy").setup({
+  {
+    "NvChad/NvChad",
+    lazy = false,
+    branch = "v2.5",
+    import = "nvchad.plugins",
+  },
+
+  { import = "plugins" },
+}, lazy_config)
+
+-- load theme (first match it to the terminal's light/dark background)
+require("system_theme").setup()
+dofile(vim.g.base46_cache .. "defaults")
+dofile(vim.g.base46_cache .. "statusline")
+
+require "options"
+require "autocmds"
+
+vim.schedule(function()
+  require "mappings"
+end)

@@ -1,0 +1,518 @@
+#!/bin/zsh
+# ==========================================================================
+# macfresh - strict end-of-day clean-up, safe to run every day
+#
+#   macfresh          run it (asks for your sudo password once)
+#   macfresh -n       dry run: show what would happen, change nothing
+#   macfresh --deep   also: remove orphaned Application Support / Preferences /
+#                     Containers of uninstalled apps, remove build folders
+#                     (node_modules, .next, target ...) of projects untouched for
+#                     30+ days (each list asks once before deleting), and report
+#                     the biggest space users on the disk
+#
+# Cleans: Trash, temp, app caches, logs, crash reports, Homebrew, dev caches, docker
+# build cache, leftovers of removed apps (GONE_APPS), Xcode.app + its data,
+# old CLT SDKs, CLT copies of tools Homebrew already provides, local Time
+# Machine snapshots, DNS / Quick Look caches, RAM.
+#
+# Never touches: your files (Documents, Downloads, Desktop, Personal, Code, Work,
+# Pictures, Movies, Music), ~/.ssh, ~/.config, any Claude / Claude Code data
+# (memory, projects, chats, logs), ~/.colima, ~/.docker, docker volumes, tagged
+# images, containers, the colima VM, or the CLT compiler/linker (cargo needs it).
+# ==========================================================================
+emulate -L zsh
+setopt extended_glob null_glob
+
+# ---------- settings -------------------------------------------------------
+# Apps you removed and never want remnants of (case-insensitive name match).
+# Skipped automatically if the app is installed again.
+local -a GONE_APPS=(orbstack aldente raycast chromium tableplus ghostty cloud-code vorssaint)
+# 1 = delete /Applications/Xcode*.app and all Xcode data. The Command Line Tools
+# stay: cargo/rustc, node-gyp and brew source builds need their linker.
+local REMOVE_XCODE_APP=1
+local CLT=/Library/Developer/CommandLineTools
+local BREW=/opt/homebrew
+# CLT tools that are never swapped for a Homebrew copy (the toolchain itself).
+local TOOLCHAIN_RE='^(cc|c\+\+|cpp|gcc|g\+\+|clang.*|ld.*|as|ar|ranlib|libtool|lipo|nm|strip|otool.*|size|strings|codesign_allocate|install_name_tool|dsymutil|dwarfdump|segedit|vtool|mig|swift.*|lldb.*|xcrun|xcodebuild|python3?|pip3?)$'
+
+# ---------- options --------------------------------------------------------
+local dry=0 deep=0
+for a in "$@"; do
+  case $a in
+    -n|--dry-run) dry=1 ;;
+    --deep)       deep=1 ;;
+    -h|--help)    sed -n '2,18p' $0; return 0 ;;
+    *) print -u2 "macfresh: unknown option $a"; return 1 ;;
+  esac
+done
+
+# ---------- helpers --------------------------------------------------------
+local vol=/System/Volumes/Data _step_start=0 f n pl
+local TMP=${${TMPDIR:-/nonexistent-tmpdir}:A}
+local UCACHE=${${$(getconf DARWIN_USER_CACHE_DIR 2>/dev/null):-/nonexistent-ucache}:A}
+_free_kb() { df -k $vol | awk 'NR==2{print $4}'; }
+_hdr()  { print -P "\n%F{cyan}==>%f %B$1%b"; _step_start=$(_free_kb); }
+_note() { print -P "  %F{8}$1%f"; }
+_warn() { print -P "  %F{yellow}$1%f"; }
+_gb()   { awk -v k=$1 'BEGIN{printf "%.2f GB", (k>0?k:0)/1048576}'; }
+_step_done() {                       # per-step freed space (disk delta)
+  (( dry )) && return
+  local d=$(( $(_free_kb) - _step_start ))
+  (( d > 1024 )) && _note "freed $(_gb $d)"
+}
+_run() {                             # run a command, honouring dry run
+  if (( dry )); then print "  would run: $*"; else "$@" >/dev/null 2>&1; fi
+}
+_sudo_ok() { (( dry )) || sudo -n true 2>/dev/null; }
+
+# Paths that must never be deleted (prefix match, after resolving).
+local -a PROTECT=(
+  $HOME/Documents $HOME/Downloads $HOME/Desktop $HOME/Personal $HOME/Code
+  $HOME/Work $HOME/Pictures $HOME/Movies $HOME/Music $HOME/ComposeFiles
+  $HOME/.ssh $HOME/.config $HOME/.claude $HOME/.claude.json $HOME/.colima
+  $HOME/.docker $HOME/.cmds $HOME/.oh-my-zsh $HOME/.local
+  $HOME/Library/Keychains $HOME/Library/Mail $HOME/Library/Messages
+  $HOME/Library/Photos "$HOME/Library/Mobile Documents" $HOME/Library/CloudStorage
+  "$HOME/Library/Application Support/Claude" "$HOME/Library/Application Support/Zed"
+  $HOME/Library/Logs/Claude $HOME/Library/Caches/claude-cli-nodejs $HOME/.cache/claude
+  $HOME/Library/Caches/com.anthropic.claudefordesktop $HOME/Library/Caches/com.anthropic.claudefordesktop.ShipIt
+  /private/tmp/claude-$UID $TMP/claude
+  $CLT/usr/bin/clang $CLT/usr/bin/ld $CLT/usr/lib $CLT/SDKs/MacOSX.sdk
+)
+# The only places _del is allowed to delete from.
+local -a JUNK_ROOTS=(
+  $HOME/.Trash $HOME/.cache $HOME/.npm/_logs $HOME/.zsh_sessions
+  $HOME/Library/Caches $HOME/Library/Logs "$HOME/Library/Saved Application State"
+  $HOME/Library/HTTPStorages $HOME/Library/WebKit $HOME/Library/Containers
+  "$HOME/Library/Group Containers" "$HOME/Library/Application Support"
+  $HOME/Library/Preferences $HOME/Library/Developer $HOME/.cargo/registry $HOME/.cargo/git
+  $CLT/SDKs /Library/Logs/DiagnosticReports /private/var/log $TMP /private/tmp
+)
+# Exact paths _del may remove (folders themselves, not just their contents).
+local -a ARTIFACT_OK=()               # filled only after you confirm in --deep
+local -a EXACT_OK=(
+  /Library/Developer/CoreSimulator $CLT/usr/libexec/git-core $CLT/usr/share/git-core
+)
+
+_allowed() {                         # 0 if $1 may be deleted
+  # resolve the parent only, so a symlink is judged (and removed) as itself
+  local p=${1:h:A}/${1:t} r n
+  [[ -z $1 || $p == / || $p == $HOME || $p == $HOME/ ]] && return 1
+  # .DS_Store (Finder view settings) and old zcompdumps are junk anywhere in home
+  [[ $p == $HOME/* && ( ${p:t} == .DS_Store || $p == $HOME/.zcompdump* ) ]] && return 0
+  (( ${ARTIFACT_OK[(Ie)$p]} )) && return 0      # approved in --deep step 10b
+  for r in $PROTECT;    do [[ $p == $r || $p == $r/* ]] && return 1; done
+  [[ $p == /Volumes/[^/]##/.Trashes/$UID/* ]] && return 0
+  (( REMOVE_XCODE_APP )) && [[ $p == /Applications/Xcode[^/]#.app ]] && return 0
+  # leftovers of GONE_APPS: name must be in the item's own file name
+  for n in $GONE_APPS; do
+    [[ ${p:t:l} == *${n:l}* ]] || continue
+    [[ $p == $HOME/Library/* || $p == /Library/* || $p == /usr/local/bin/* ||
+       $p == $HOME/.${n:l} ]] && return 0
+  done
+  # dangling /usr/local/bin links into a deleted .app
+  [[ $p == /usr/local/bin/* && -L $p && ! -e $p ]] && return 0
+  [[ $p == $UCACHE/com.apple.(dt.*|DeveloperTools) ]] && return 0
+  (( ${EXACT_OK[(Ie)$p]} )) && return 0
+  for r in $JUNK_ROOTS; do [[ $p == $r/* ]] && return 0; done
+  return 1
+}
+
+_del() {                             # _del [-s] path...   (-s = use sudo)
+  local -a sudo_cmd=()
+  local p
+  [[ $1 == -s ]] && { sudo_cmd=(sudo); shift; }
+  for p in "$@"; do
+    [[ -e $p || -L $p ]] || continue
+    if ! _allowed "$p"; then _warn "refused (protected): $p"; continue; fi
+    if (( dry )); then print "  would delete: ${p/#$HOME/~}"
+    else
+      $sudo_cmd rm -rf -- "$p" 2>/dev/null
+      [[ -e $p || -L $p ]] && _warn "could not delete ${p/#$HOME/~} (give your terminal Full Disk Access + App Management)"
+    fi
+  done
+}
+
+_busy() {                            # package manager / build running?
+  pgrep -qx 'npm|pnpm|yarn|bun|node-gyp|pip|pip3|uv|xcodebuild|brew|cargo|rustc' ||
+  pgrep -qf 'Homebrew/Library|docker.*build|mise (install|use)'
+}
+
+local before=$(_free_kb)
+(( dry )) && print -P "%F{yellow}DRY RUN - nothing will be changed%f"
+
+# ---------- 0. sudo once, keep it alive -----------------------------------
+local keepalive=
+if (( ! dry )); then
+  print -P "%F{cyan}==>%f %Bsudo%b (needed for system files, Xcode, CLT and RAM purge)"
+  if sudo -v; then
+    { while kill -0 $$ 2>/dev/null; do sudo -n true; sleep 50; done } &!
+    keepalive=$!
+  else
+    _warn "no sudo - skipping system-level steps"
+  fi
+fi
+trap '[[ -n $keepalive ]] && kill $keepalive 2>/dev/null' EXIT INT TERM
+
+# ---------- 1. App caches ---------------------------------------------------
+_hdr "App caches (~/Library/Caches)"
+# All regenerable. Skipped: Apple's own (system-managed), Homebrew (step 6),
+# colima (VM images), ms-playwright (installed browsers, not a cache), Claude,
+# Apple daemons' caches, and caches of apps that are running right now.
+# running apps by bundle id and by name (some apps name the folder after themselves)
+local -a running=(${(f)"$(lsappinfo list 2>/dev/null | sed -n -e 's/.*bundleID="\([^"]*\)".*/\1/p' -e 's/^ *[0-9]*) "\([^"]*\)".*/\1/p')"})
+running=(${(L)running:#})
+local -a appc=() skipped=()
+for f in $HOME/Library/Caches/^(com.apple.*|CloudKit|GeoServices|FamilyCircle|familycircled|PassKit|GameKit|JetPackCache|INSTALLATION|Homebrew|colima|ms-playwright|claude*|com.anthropic.*)(DN); do
+  (( ${running[(Ie)${${f:t}:l}]} )) && { skipped+=(${f:t}); continue; }
+  appc+=($f)
+done
+_note "${#appc} cache folder(s)"
+(( ${#skipped} )) && _note "in use, skipped: ${(j:, :)skipped}"
+_del $appc
+# Sandboxed apps keep caches in their container: Safari and third-party apps.
+# Other Apple containers are skipped (wallpapers, photo analysis rebuild slowly).
+local -a sbc=() c
+for c in $HOME/Library/Containers/^com.apple.*(/N) $HOME/Library/Containers/com.apple.Safari(/N); do
+  (( ${running[(Ie)${${c:t}:l}]} )) && { _note "in use, skipped: ${c:t}"; continue; }
+  sbc+=($c/Data/Library/Caches/*(DN))
+done
+_note "${#sbc} sandboxed cache item(s)"
+_del $sbc
+# Electron apps keep their web caches in Application Support (login/data kept).
+local -a ec=() e
+for e in discord Slack obsidian; do
+  [[ -d "$HOME/Library/Application Support/$e" ]] || continue
+  (( ${running[(Ie)${e:l}]} )) && { _note "in use, skipped: $e"; continue; }
+  ec+=("$HOME/Library/Application Support/$e"/{Cache,"Code Cache",GPUCache,DawnGraphiteCache,DawnWebGPUCache,"Service Worker/CacheStorage"}(N))
+done
+_note "${#ec} Electron cache folder(s)"
+_del $ec
+_step_done
+
+# ---------- 2. Trash ------------------------------------------------------
+_hdr "Trash"
+if ls $HOME/.Trash >/dev/null 2>&1; then
+  local -a t=($HOME/.Trash/*(DN) /Volumes/*/.Trashes/$UID/*(DN))
+  _note "${#t} item(s)"
+  _del $t
+else
+  # Terminal has no Full Disk Access: let Finder do it
+  if (( dry )); then print "  would run: Finder empty trash"
+  else osascript -e 'tell application "Finder" to empty trash' >/dev/null 2>&1; fi
+fi
+_step_done
+
+# ---------- 3. Temp files ---------------------------------------------------
+_hdr "Temp files (untouched for 7+ days, yours only)"
+# Skips sockets (^=), live tmux/claude/apple-managed entries.
+local -a tmp=(
+  $TMP/^(claude*|com.apple.*|TemporaryItems|tmux-*)(DNmd+7^=)
+  /private/tmp/^(claude*|com.apple.*|tmux-*|*.sock|powerlog)(DNUmd+7^=)
+)
+_note "${#tmp} item(s)"
+_del $tmp
+_step_done
+
+# ---------- 4. Leftovers of removed apps -----------------------------------
+_hdr "Leftovers of removed apps (${(j:, :)GONE_APPS})"
+for n in $GONE_APPS; do
+  if [[ -n $(print -l (#i)/Applications/*${n}*.app(N) (#i)$HOME/Applications/*${n}*.app(N)) ]]; then
+    _note "$n is installed - skipped"; continue
+  fi
+  local -a mine=(
+    (#i)$HOME/Library/{"Application Support",Caches,Containers,"Group Containers",Preferences,HTTPStorages,Logs,"Saved Application State",WebKit,LaunchAgents,"Application Scripts",Cookies}/*${n}*(DN)
+    (#i)$HOME/.${n}(DN)
+  )
+  local -a sys=(
+    (#i)/Library/{PrivilegedHelperTools,LaunchDaemons,LaunchAgents,"Application Support",Caches,Preferences}/*${n}*(DN)
+  )
+  (( ${#mine} + ${#sys} )) || { _note "$n: nothing left"; continue; }
+
+  for pl in ${(M)mine:#*/LaunchAgents/*.plist}; do _run launchctl bootout gui/$UID $pl; done
+  _del $mine
+  if _sudo_ok; then
+    for pl in ${(M)sys:#*/Launch(Daemons|Agents)/*.plist}; do _run sudo launchctl bootout system $pl; done
+    _del -s $sys
+  else (( ${#sys} )) && _warn "$n: ${#sys} system item(s) need sudo"; fi
+done
+# CLI links (docker, kubectl, orb ...) pointing into a deleted .app
+local -a dangling=()
+for f in /usr/local/bin/*(N@); do [[ -e $f || $(readlink $f) != /Applications/*.app/* ]] || dangling+=($f); done
+if (( ${#dangling} )); then
+  _note "${#dangling} dead link(s) in /usr/local/bin: ${(j:, :)${(@)dangling:t}}"
+  _sudo_ok && _del -s $dangling
+fi
+_step_done
+
+# ---------- 5. Xcode & Command Line Tools ------------------------------------
+_hdr "Xcode & Command Line Tools"
+local -a xapps=(/Applications/Xcode*.app(N))
+if (( REMOVE_XCODE_APP && ${#xapps} )); then
+  if _sudo_ok && [[ -d $CLT ]]; then
+    _note "removing ${(j:, :)${(@)xapps:t}} (CLT keeps the compiler/linker)"
+    [[ $(xcode-select -p 2>/dev/null) == /Applications/Xcode* ]] && _run sudo xcode-select -s $CLT
+    _del -s $xapps
+    (( dry )) && xapps=() || xapps=(/Applications/Xcode*.app(N))
+  elif [[ ! -d $CLT ]]; then
+    _warn "Command Line Tools not installed - keeping Xcode.app (it is your only compiler)"
+  else _warn "Xcode.app removal needs sudo - skipped"; fi
+fi
+
+if (( ! ${#xapps} )); then
+  # No Xcode: everything it left behind is dead weight
+  _del $HOME/Library/Developer/{Xcode,CoreSimulator,XCTestDevices,Shared/Documentation}(DN) \
+       $HOME/Library/Caches/com.apple.dt.*(DN) $HOME/Library/Preferences/com.apple.dt.Xcode*.plist(DN) \
+       $UCACHE/com.apple.dt.*(DN) $UCACHE/com.apple.DeveloperTools(DN)
+  _sudo_ok && _del -s /Library/Developer/CoreSimulator(DN)
+else
+  # Xcode kept: only its regenerable caches
+  _del $HOME/Library/Developer/Xcode/{DerivedData,Archives,Products,"iOS DeviceSupport","watchOS DeviceSupport","tvOS DeviceSupport","visionOS DeviceSupport"}/*(DN) \
+       $HOME/Library/Developer/CoreSimulator/Caches/*(DN) $HOME/Library/Caches/com.apple.dt.*(DN)
+  _run xcrun simctl delete unavailable
+fi
+
+if [[ -d $CLT ]]; then
+  # Old SDKs: keep only the one MacOSX.sdk points to (and its major-version alias)
+  local cur=$(readlink $CLT/SDKs/MacOSX.sdk) s
+  local -a oldsdk=()
+  if [[ -n $cur ]]; then
+    for s in $CLT/SDKs/MacOSX?*.sdk(N); do
+      [[ ${s:t} == $cur || ${s:t} == MacOSX${${cur#MacOSX}%%.*}.sdk ]] || oldsdk+=($s)
+    done
+  fi
+  if (( ${#oldsdk} )); then
+    _note "old SDKs: ${(j:, :)${(@)oldsdk:t}}"
+    _sudo_ok && _del -s $oldsdk
+  fi
+
+  # CLT tools Homebrew also installs -> one copy only: the CLT file becomes a
+  # link to the brew one, so /usr/bin/<tool> (used by GUI apps) runs yours too.
+  local -a dups=()
+  for f in $CLT/usr/bin/*(N); do
+    n=${f:t}
+    [[ -L $f || $n =~ $TOOLCHAIN_RE ]] && continue
+    [[ -x $BREW/bin/$n ]] && dups+=($n)
+  done
+  if (( ${#dups} )); then
+    _note "replacing CLT copies with Homebrew's: ${(j:, :)dups}"
+    if _sudo_ok; then
+      for n in $dups; do _run sudo ln -sfn $BREW/bin/$n $CLT/usr/bin/$n; done
+    else _warn "needs sudo - skipped"; fi
+  fi
+  # git's helper files are dead once CLT git is brew git
+  if [[ -L $CLT/usr/bin/git ]] || (( ${dups[(Ie)git]} )); then
+    _sudo_ok && _del -s $CLT/usr/libexec/git-core(N) $CLT/usr/share/git-core(N)
+  fi
+  # a linked brew tool that was uninstalled leaves /usr/bin/<tool> broken
+  for f in $CLT/usr/bin/*(N@); do
+    [[ -e $f ]] || _warn "${f:t} was removed from Homebrew: /usr/bin/${f:t} is broken (brew install ${f:t}, or reinstall CLT)"
+  done
+fi
+
+# Make sure your Homebrew tools win in PATH
+local -a shadowed=()
+for f in $BREW/bin/*(N); do
+  n=${f:t}
+  [[ -e /usr/bin/$n && $(whence -p $n) == /usr/bin/$n ]] && shadowed+=($n)
+done
+(( ${#shadowed} )) && _warn "Apple's copy wins in PATH for: ${(j:, :)shadowed} - put $BREW/bin first (eval \"\$($BREW/bin/brew shellenv)\" in ~/.zprofile) and open a new terminal"
+_step_done
+
+# ---------- 6. Homebrew ---------------------------------------------------
+_hdr "Homebrew (orphaned deps, old versions, download cache)"
+if (( $+commands[brew] )); then
+  if _busy; then _warn "brew or a build is running - skipped"
+  else
+    _run brew autoremove
+    _run brew cleanup --prune=all -s
+    _del $HOME/Library/Caches/Homebrew/*(DN)
+  fi
+fi
+_step_done
+
+# ---------- 7. Dev caches (all re-downloadable) ---------------------------
+_hdr "Dev caches (npm, yarn, bun, pip, uv, mise, cargo, ~/.cache)"
+if _busy; then _warn "package manager or build running - skipped"
+else
+  (( $+commands[npm]  )) && _run npm cache clean --force
+  (( $+commands[yarn] )) && _run yarn cache clean
+  (( $+commands[pnpm] )) && _run pnpm store prune
+  (( $+commands[bun]  )) && _run bun pm cache rm
+  (( $+commands[pip3] )) && _run pip3 cache purge
+  (( $+commands[uv]   )) && _run uv cache clean
+  (( $+commands[mise] )) && { _run mise prune -y; _run mise cache clear; }
+  _del $HOME/.npm/_logs/*(DN)
+  # cargo download caches (re-fetched on next build; installed tools untouched)
+  _del $HOME/.cargo/registry/{cache,src}(DN) $HOME/.cargo/git/checkouts(DN)
+  # everything in ~/.cache except tools that keep state there
+  _del $HOME/.cache/^(mise|claude)(DN)
+fi
+_step_done
+
+# ---------- 8. Docker (only if colima is already running) -----------------
+_hdr "Docker (build cache, dangling images, unused networks)"
+if (( $+commands[docker] )) && docker info >/dev/null 2>&1; then
+  # Never touches volumes, tagged images, containers, or the colima VM.
+  _run docker builder prune -af --filter until=24h
+  _run docker image prune -f
+  _run docker network prune -f
+  (( dry )) || docker system df 2>/dev/null | sed 's/^/  /'
+else
+  _note "docker not running - skipped (colima left as is)"
+fi
+_step_done
+
+# ---------- 9. Logs, crash reports, shell junk -----------------------------
+_hdr "Logs, crash reports, shell junk"
+_del $HOME/Library/Logs/**/*(.Dmd+3N)                    # user logs > 3 days
+_del $HOME/Library/Logs/DiagnosticReports/*(DN)          # user crash reports
+if _sudo_ok; then
+  _del -s /Library/Logs/DiagnosticReports/*(.Dmd+3N)
+  _del -s /private/var/log/**/*.(gz|bz2)(.N)
+fi
+_del $HOME/.zsh_sessions/*(.Dmd+7N)
+local cur_dump=$HOME/.zcompdump-${HOST%%.*}-$ZSH_VERSION
+for f in $HOME/.zcompdump*(DN); do
+  [[ $f == $cur_dump || $f == $cur_dump.zwc ]] || _del $f
+done
+# .DS_Store everywhere in home (just Finder view settings), skipping Library
+local -a ds=(${(f)"$(find $HOME -path $HOME/Library -prune -o -path $HOME/.Trash -prune \
+                -o -name .DS_Store -type f -print 2>/dev/null)"})
+ds=(${ds:#})
+(( ${#ds} )) && { _note "${#ds} .DS_Store file(s)"; _del $ds; }
+# installers in Downloads: listed only, never deleted
+local -a inst=($HOME/Downloads/*.(dmg|pkg)(N))
+(( ${#inst} )) && _note "installers in Downloads (not deleted): ${(j:, :)${(@)inst:t}}"
+_step_done
+
+# ---------- 10. Orphaned app data -------------------------------------------
+_hdr "Orphaned data of uninstalled apps"
+local -a ids=()
+local app id b
+for app in /Applications/*.app /Applications/*/*.app /System/Applications/*.app \
+           /System/Applications/Utilities/*.app $HOME/Applications/*.app \
+           /Applications/*.app/Contents/{PlugIns,Library/LoginItems,Frameworks,Helpers}/*.(app|appex)(N); do
+  id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null) &&
+    ids+=(${id:l})
+done
+# CLI tools / services that keep data without an app bundle, plus apple
+local KEEP_RE='^(com\.apple\.|apple|is\.workflow|com\.anthropic|.*claude|.*zed|.*tablepro|.*docker|.*colima|.*lima|.*homebrew|.*mise|.*bitwarden|.*tailscale|.*spotify|.*tinyspeck|.*discord|.*tinycast|.*puremac|.*ublock|org\.mozilla|com\.google|com\.microsoft)'
+
+_bundle_of() {                       # folder name -> bundle id (or empty)
+  local n=${${1:t}:l}
+  n=${n%.plist}; n=${n%.savedstate}; n=${n%.binarycookies}
+  n=${n#[a-z0-9](#c10).}                        # strip team-id prefix
+  n=${n#(systemgroup|groups|group).}
+  [[ $n == *.*.* ]] && print -r -- $n           # only reverse-DNS names
+}
+_installed() {                       # $1 bundle id, $2 = 2 for vendor match
+  local b=$1 i v
+  [[ $b =~ $KEEP_RE ]] && return 0
+  v=${(j:.:)${(s:.:)b}[1,2]}
+  for i in $ids; do
+    [[ $b == $i || $b == $i.* || $i == $b.* ]] && return 0
+    [[ $2 == 2 && ${(j:.:)${(s:.:)i}[1,2]} == $v ]] && return 0
+  done
+  [[ -n $(mdfind "kMDItemCFBundleIdentifier == '$b'" 2>/dev/null | head -1) ]]
+}
+
+local -a orphans=() deep_orphans=()
+# safe tier: regenerable data -> removed every run
+for f in $HOME/Library/{Caches,"Saved Application State",HTTPStorages,WebKit}/*(DN); do
+  b=$(_bundle_of $f); [[ -n $b ]] && ! _installed $b && orphans+=($f)
+done
+_note "${#orphans} orphaned cache/state item(s)"
+_del $orphans
+
+if (( deep )); then
+  for f in $HOME/Library/{"Application Support",Containers,"Group Containers",Preferences}/*(DN); do
+    b=$(_bundle_of $f); [[ -n $b ]] && ! _installed $b 2 && deep_orphans+=($f)
+  done
+  if (( ${#deep_orphans} )); then
+    print -l -- "  "${^deep_orphans/#$HOME/\~}
+    if (( dry )); then _note "(dry run - not deleted)"
+    else
+      read -r "ans?  Delete these ${#deep_orphans} orphaned item(s)? (y/N): "
+      [[ $ans == [yY] ]] && _del $deep_orphans
+    fi
+  else _note "no orphaned app support / prefs"; fi
+fi
+_step_done
+
+# ---------- 10b. Build folders of idle projects (--deep only) --------------
+if (( deep )); then
+  _hdr "Build folders of projects untouched for 30+ days"
+  # All re-created by npm/pnpm/bun install, next build, cargo build. Source,
+  # .env files and .venv are never touched. A project counts as idle only if
+  # no file outside these folders changed in 30 days (whole git repo checked).
+  local -a found=() idle=()
+  local d proj
+  local -a roots=($HOME/Code(/N) $HOME/Work(/N) $HOME/Personal(/N))
+  (( ${#roots} )) && found=(${(f)"$(find $roots -maxdepth 7 -type d \( -name node_modules -o -name .next \
+      -o -name .turbo -o -name .parcel-cache -o -name .svelte-kit -o -name target \) -prune -print 2>/dev/null)"})
+  found=(${found:#})
+  for d in $found; do
+    [[ ${d:t} == target && ! -e ${d:h}/Cargo.toml ]] && continue
+    proj=$(git -C ${d:h} rev-parse --show-toplevel 2>/dev/null) || proj=${d:h}
+    [[ -n $(find $proj \( -name node_modules -o -name .next -o -name .turbo -o -name .parcel-cache \
+        -o -name .svelte-kit -o -name target -o -name .git -o -name .venv \) -prune -o -type f -mtime -30 -print -quit 2>/dev/null) ]] && continue
+    idle+=($d)
+  done
+  if (( ${#idle} )); then
+    for d in $idle; do print "  $(du -sh $d 2>/dev/null | cut -f1)\t${d/#$HOME/~}"; done
+    if (( dry )); then _note "(dry run - not deleted)"
+    else
+      read -r "ans?  Delete these ${#idle} build folder(s)? (y/N): "
+      [[ $ans == [yY] ]] && { ARTIFACT_OK=($idle); _del $idle; ARTIFACT_OK=(); }
+    fi
+  else _note "no idle projects with build folders"; fi
+  _step_done
+fi
+
+# ---------- 11. Local Time Machine snapshots (purgeable space) --------------
+_hdr "Local Time Machine snapshots"
+local snaps=$(tmutil listlocalsnapshots / 2>/dev/null | grep -c com.apple)
+if (( snaps )); then
+  _note "$snaps snapshot(s)"
+  _sudo_ok && _run sudo tmutil thinlocalsnapshots / 999999999999 4
+else _note "none"; fi
+_step_done
+
+# ---------- 12. DNS & Quick Look caches ---------------------------------------
+_hdr "Refresh DNS and Quick Look caches"
+if _sudo_ok; then
+  _run sudo dscacheutil -flushcache
+  _run sudo killall -HUP mDNSResponder
+fi
+_run qlmanage -r cache
+
+# ---------- 13. RAM --------------------------------------------------------
+_hdr "RAM"
+memory_pressure 2>/dev/null | tail -1 | sed 's/^/  before: /'
+sysctl -n vm.swapusage 2>/dev/null | sed 's/^/  swap:   /'
+if (( dry )); then print "  would run: sudo purge"
+elif sudo -n true 2>/dev/null; then
+  sudo purge && memory_pressure | tail -1 | sed 's/^/  after:  /'
+fi
+
+# ---------- 14. Report ------------------------------------------------------
+_hdr "Top CPU (report only - kill <PID> yourself if needed)"
+ps -Arco pid,%cpu,%mem,comm | head -6
+_hdr "Top memory"
+ps -Amco pid,%cpu,%mem,comm | head -6
+
+if (( deep )); then
+  _hdr "Biggest space users (report only - nothing deleted)"
+  _note "home and Library folders over 500 MB:"
+  du -sk $HOME/*(/N) $HOME/.*(/N) $HOME/Library/*(/N) "$HOME/Library/Application Support"/*(/N) \
+      $HOME/Library/Containers/*(/N) 2>/dev/null | awk '$1>512000' | sort -rn | head -15 |
+    awk -v h=$HOME '{s=$1; $1=""; sub(/^ /,""); sub("^" h, "~"); printf "  %6.1f GB  %s\n", s/1048576, $0}'
+  _note "single files over 1 GB in your home folder:"
+  find $HOME \( -path $HOME/Library -o -path $HOME/.colima \) -prune -o -type f -size +1G -print 2>/dev/null |
+    while read -r f; do print "  $(du -sh "$f" | cut -f1)\t${f/#$HOME/~}"; done
+fi
+
+local after=$(_free_kb)
+_hdr "Summary"
+print "  disk freed: $(_gb $(( after - before )))   free now: $(_gb $after)"

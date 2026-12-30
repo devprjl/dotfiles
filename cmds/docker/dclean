@@ -1,0 +1,10 @@
+#!/bin/zsh
+# dclean: wipe containers, images, build cache -- keep volumes AND networks
+emulate -L zsh
+
+local ids=$(docker ps -aq)
+[[ -n $ids ]] && docker rm -f ${=ids}
+
+docker image prune -af      # no containers left => removes every image
+docker builder prune -af    # build cache
+echo "Containers, images, build cache wiped. Volumes and networks kept."
