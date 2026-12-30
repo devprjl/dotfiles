@@ -6,21 +6,26 @@ edits the repo: commit and push to save it.
 ## Setup (macOS)
 
 ```sh
-git clone https://github.com/devprjl/dotfiles ~/github/dotfiles
-cd ~/github/dotfiles
+git clone git@github.com:devprjl/dotfiles.git ~/Code/github/dotfiles
+cd ~/Code/github/dotfiles
 brew bundle      # apps and CLI tools from Brewfile
-./install.sh     # symlinks; existing files are moved to ~/.dotfiles-backup/
+
+# Symlinks. Move any existing file or folder out of the way first.
+mkdir -p ~/.config/zed
+ln -s "$PWD"/{.zshrc,.zprofile,.gitconfig} ~/
+ln -s "$PWD/cmds" ~/.cmds
+ln -s "$PWD"/{nvim,rex,mise,nope,tinycast} ~/.config/
+ln -s "$PWD"/zed/{settings.json,keymap.json,themes} ~/.config/zed/
 ```
 
 The shell also needs [Oh My Zsh](https://ohmyz.sh) with the `zsh-autosuggestions` and
-`zsh-syntax-highlighting` plugins. Don't move the repo after linking; if you do, re-run `install.sh`.
+`zsh-syntax-highlighting` plugins. Don't move the repo after linking, or the links break.
 
-To track a new config, move it into the repo, add a `link` line to `install.sh` and run it.
 Refresh the package list with `brew bundle dump --tap --formula --cask --file=Brewfile --force`.
 
 ## Contents
 
-- Linked by `install.sh`: zsh, git, nvim, zed, rex, mise, nope, tinycast, Claude Code rules, `cmds` (personal scripts)
+- Linked: zsh, git, nvim, zed, rex, mise, nope, tinycast, `cmds` (personal scripts)
 - Not linked, kept from my Linux setup: `hypr`, `alacritty`, `.tmux.conf`, `vscode`
 - Window manager: [omniwm-config](https://github.com/devprjl/omniwm-config), a separate repo
 
