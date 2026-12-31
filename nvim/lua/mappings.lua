@@ -56,6 +56,7 @@ map("n", "<leader>bb", "<cmd>e #<cr>", { desc = "Switch to Other Buffer" })
 map("n", "<leader>`", "<cmd>e #<cr>", { desc = "Switch to Other Buffer" })
 map("n", "<leader>bd", function() tb().close_buffer() end, { desc = "Delete Buffer" })
 map("n", "<leader>bo", function() tb().closeAllBufs(false) end, { desc = "Delete Other Buffers" })
+map("n", "<leader>ba", function() tb().closeAllBufs() end, { desc = "Delete All Buffers" })
 map("n", "<leader>bD", "<cmd>bd<cr>", { desc = "Delete Buffer and Window" })
 
 -- general
